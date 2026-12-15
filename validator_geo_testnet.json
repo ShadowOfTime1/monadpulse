@@ -3,10 +3,10 @@
   "validators": [
     {
       "name": "shadowoftime",
-      "city": "Sydney",
-      "lat": -33.87,
-      "lon": 151.21,
-      "region": "Oceania"
+      "city": "Salt Lake City",
+      "lat": 40.76,
+      "lon": -111.89,
+      "region": "North America"
     },
     {
       "name": "GalaxyDigital",

@@ -42,6 +42,7 @@ from pathlib import Path
 import httpx
 
 DATA_DIR = Path("/opt/monadpulse/data")
+OWN_NODE = {"testnet": ("029337dc788d1dd262280524a47cefa68b7ea5651016279b54cc20305a2e1aa7b6", "38.246.113.145")}
 DIR_PATH = Path("/opt/monadpulse")  # validator_directory_*.json
 RPC_URLS = {
     "testnet": "http://localhost:8080",
@@ -207,6 +208,11 @@ async def build(network: str) -> dict:
     # Parse peers.toml — authoritative IPs
     peers = parse_peers_toml(DATA_DIR / f"peers_{network}.toml")
     secp_to_ip = {p["secp"]: p["ip"] for p in peers}
+    # Our own node never shows up in its own peers.toml
+    own = OWN_NODE.get(network)
+    if own and own[0] not in secp_to_ip:
+        peers.append({"secp": own[0], "ip": own[1]})
+        secp_to_ip[own[0]] = own[1]
     print(f"[{network}] parsed {len(peers)} peers from peers.toml")
 
     async with httpx.AsyncClient(timeout=15) as c:
