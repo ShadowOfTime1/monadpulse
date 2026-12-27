@@ -107,6 +107,29 @@ def _format_status(topic: dict, change: dict) -> tuple[str, str]:
     return "Proposal status changed", desc
 
 
+def _is_link_only_edit(change: dict) -> bool:
+    """True when an op_edited diff changes only URLs (e.g. a bulk docs-site
+    link migration). Cosmetic - still persisted to the on-site timeline, just
+    not worth a channel ping. Conservative: only small, balanced, complete-
+    snippet diffs whose changed lines are identical once URLs are stripped."""
+    import re
+    detail = _decode_detail(change.get("detail"))
+    added = detail.get("lines_added")
+    removed = detail.get("lines_removed")
+    snippet = detail.get("snippet") or ""
+    if not snippet or added is None or removed is None:
+        return False
+    if added != removed or added == 0 or added > 8:
+        return False
+    minus = [l[1:] for l in snippet.splitlines() if l.startswith("-") and not l.startswith("---")]
+    plus  = [l[1:] for l in snippet.splitlines() if l.startswith("+") and not l.startswith("+++")]
+    if len(minus) != removed or len(plus) != added:
+        return False  # snippet truncated -> don't risk silencing a real edit
+    url = re.compile(r"https?://\S+")
+    strip = lambda ls: sorted(url.sub("", l).strip() for l in ls)
+    return strip(minus) == strip(plus)
+
+
 def _format_op_edited(topic: dict, change: dict) -> tuple[str, str]:
     label = _mip_label(topic)
     title = _esc(_mip_title(topic))
@@ -201,6 +224,12 @@ async def dispatch_pending_alerts(pool, *, dry_run: bool = False) -> dict:
             notified_ids.append(r["id"])  # mark anyway so we don't loop forever
             continue
         alert_type, formatter = formatter_entry
+        if r["change_type"] == "op_edited" and _is_link_only_edit(change):
+            log.info("suppressing link-only op_edited (change %s, MIP %s)",
+                     r["id"], r["mip_number"])
+            skipped += 1
+            notified_ids.append(r["id"])
+            continue
         try:
             title, desc = formatter(topic, change)
         except Exception as e:

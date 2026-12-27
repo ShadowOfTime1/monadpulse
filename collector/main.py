@@ -1392,6 +1392,22 @@ async def ingest_stake_events(rpc: MonadRPC, pool):
             raw = await rpc.get_stake_logs(current, end)
         except Exception as e:
             log.warning(f"Stake log fetch {current}-{end} failed: {e}")
+            # Don't stick forever: if the same chunk keeps failing (e.g. a
+            # validator node that can't serve historical block headers for this
+            # range after a DB migration), skip it after a few tries so ingest
+            # resumes past the gap instead of retrying the same range for days.
+            async with pool.acquire() as conn:
+                fk = "stake_fail_chunk"
+                prev = await get_collector_state(conn, fk, NETWORK)
+                cnt = int(prev.split(":")[1]) if prev and prev.split(":")[0] == str(current) else 0
+                cnt += 1
+                if cnt >= 5:
+                    log.error(f"Stake log range {current}-{end} unservable after {cnt} tries; SKIPPING (data gap)")
+                    await upsert_collector_state(conn, "last_stake_block", str(end), NETWORK)
+                    await upsert_collector_state(conn, fk, f"{end + 1}:0", NETWORK)
+                    current = end + 1
+                    continue
+                await upsert_collector_state(conn, fk, f"{current}:{cnt}", NETWORK)
             break
 
         decoded = [d for d in (decode_stake_log(l) for l in raw) if d]

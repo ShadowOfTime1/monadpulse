@@ -31,8 +31,14 @@ import httpx
 log = logging.getLogger("monadpulse.governance_llm")
 
 ANTHROPIC_API_URL = "https://api.anthropic.com/v1/messages"
-MODEL = "claude-opus-4-5"  # fast, capable; falls back gracefully if Anthropic deprecates
+MODEL = "claude-sonnet-4-6"  # quality/cost balance; corrector catches rank/stake errors
 ANTHROPIC_VERSION = "2023-06-01"
+
+# Circuit breaker: when the API key has no credit (or is rate-limited at the
+# billing layer), stop hammering the API every 30-min pass. Set on a billing
+# error, checked before each pass and each topic.
+_BILLING_COOLDOWN_UNTIL: datetime | None = None
+_BILLING_COOLDOWN_HOURS = 6
 MAX_OP_CHARS = 18000  # safe upper bound for a single MIP body
 SYSTEM_PROMPT = """You explain Monad blockchain governance proposals (MIPs) to non-technical stakeholders.
 
@@ -484,7 +490,20 @@ async def _call_anthropic(api_key: str, system: str, user: str) -> dict | None:
         async with httpx.AsyncClient(timeout=60.0) as client:
             r = await client.post(ANTHROPIC_API_URL, headers=headers, json=payload)
         if r.status_code != 200:
-            log.warning("anthropic %d: %s", r.status_code, r.text[:300])
+            txt = r.text[:300]
+            if r.status_code in (400, 402, 429) and re.search(
+                r"credit balance|billing|insufficient|quota", txt, re.IGNORECASE
+            ):
+                global _BILLING_COOLDOWN_UNTIL
+                _BILLING_COOLDOWN_UNTIL = datetime.now(timezone.utc) + timedelta(
+                    hours=_BILLING_COOLDOWN_HOURS
+                )
+                log.warning(
+                    "anthropic billing error (%d) — pausing LLM calls for %dh: %s",
+                    r.status_code, _BILLING_COOLDOWN_HOURS, txt,
+                )
+            else:
+                log.warning("anthropic %d: %s", r.status_code, txt)
             return None
         body = r.json()
     except Exception as e:
@@ -556,8 +575,11 @@ async def regenerate_summary_if_needed(pool, topic_id: int) -> str | None:
         gen_at = existing["generated_at"]
         if gen_at and gen_at.tzinfo is None:
             gen_at = gen_at.replace(tzinfo=timezone.utc)
-        if gen_at and (datetime.now(timezone.utc) - gen_at) < timedelta(hours=24):
-            return "cached"  # nothing changed since last run, still fresh
+        # Regenerate only when the proposal text changes. A 30-day fallback keeps
+        # the on-chain numbers (ranks/stake) from drifting too far without forcing
+        # a daily spend on unchanged MIPs.
+        if gen_at and (datetime.now(timezone.utc) - gen_at) < timedelta(days=30):
+            return "cached"
 
     # Build the on-chain context — generic validator landscape + any
     # topic-specific extras the body mentions (commission, etc.).
@@ -698,6 +720,9 @@ async def regenerate_summaries_for_all(pool) -> dict:
     if not (os.environ.get("ANTHROPIC_API_KEY") or "").strip():
         return {"skipped": "no_api_key"}
 
+    if _BILLING_COOLDOWN_UNTIL and datetime.now(timezone.utc) < _BILLING_COOLDOWN_UNTIL:
+        return {"skipped": "billing_cooldown", "until": _BILLING_COOLDOWN_UNTIL.isoformat()}
+
     allowed_csv = (os.environ.get("GOVERNANCE_LLM_ALLOWED_TOPIC_IDS") or "").strip()
     allowed_ids: set[int] | None = None
     if allowed_csv:
@@ -712,6 +737,11 @@ async def regenerate_summaries_for_all(pool) -> dict:
         rows = await conn.fetch("SELECT id FROM mip_topics ORDER BY id")
     counts = {"generated": 0, "cached": 0, "failed": 0, "skipped": 0, "locked_out": 0}
     for r in rows:
+        # A billing error mid-pass trips the breaker; stop rather than retry the
+        # rest of the topics (each would just fail the same way).
+        if _BILLING_COOLDOWN_UNTIL and datetime.now(timezone.utc) < _BILLING_COOLDOWN_UNTIL:
+            counts["skipped"] += 1
+            break
         if allowed_ids is not None and r["id"] not in allowed_ids:
             counts["locked_out"] += 1
             continue
