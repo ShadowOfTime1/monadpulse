@@ -1825,10 +1825,10 @@ async def run():
         backfill = BACKFILL_BLOCKS_REMOTE
     else:
         rpc_url = os.environ.get("TESTNET_RPC", "http://localhost:8080")
-        rate = RATE_LIMIT
+        rate = int(os.environ.get("RPC_CONCURRENCY", RATE_LIMIT))
         batch_size = 100
         backfill = BACKFILL_BLOCKS_LOCAL
-    rpc = MonadRPC(rpc_url, rate_limit=rate)
+    rpc = MonadRPC(rpc_url, concurrency=rate)
     pool = await get_pool()
 
     log.info(f"Collector started [{NETWORK}], RPC: {rpc_url}")

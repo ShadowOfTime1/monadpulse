@@ -14,9 +14,9 @@ class Busy(Exception):
 
 
 class MonadRPC:
-    def __init__(self, url: str, concurrency: int | None = None):
+    def __init__(self, url: str, concurrency: int = 50):
         self.url = url
-        self._semaphore = asyncio.Semaphore(concurrency or int(os.environ.get("RPC_CONCURRENCY", "50")))
+        self._semaphore = asyncio.Semaphore(concurrency)
         self._client = httpx.AsyncClient(timeout=30)
         self._id = 0
 
