@@ -1928,7 +1928,7 @@ async def run():
                                 "/opt/monadpulse/scripts/rebuild_delegation_graph.py",
                             ):
                                 subprocess.Popen(
-                                    [script],
+                                    [os.environ.get("SDK_PYTHON", "python3"), script],
                                     stdout=subprocess.DEVNULL,
                                     stderr=subprocess.DEVNULL,
                                     start_new_session=True,

@@ -1,14 +1,22 @@
 import asyncio
 import httpx
 import logging
+import os
+import random
 
 log = logging.getLogger("monadpulse.rpc")
 
+MAX_TRIES = 6
+
+
+class Busy(Exception):
+    """Rate limited or temporarily broken upstream, worth another try."""
+
 
 class MonadRPC:
-    def __init__(self, url: str, rate_limit: float = 50):
+    def __init__(self, url: str, concurrency: int | None = None):
         self.url = url
-        self._semaphore = asyncio.Semaphore(rate_limit)
+        self._semaphore = asyncio.Semaphore(concurrency or int(os.environ.get("RPC_CONCURRENCY", "50")))
         self._client = httpx.AsyncClient(timeout=30)
         self._id = 0
 
@@ -21,18 +29,24 @@ class MonadRPC:
                 "params": params or [],
                 "id": self._id,
             }
-            for attempt in range(3):
+            for attempt in range(MAX_TRIES):
                 try:
                     resp = await self._client.post(self.url, json=payload)
-                    data = resp.json()
+                    if resp.status_code == 429 or resp.status_code >= 500:
+                        raise Busy(f"HTTP {resp.status_code}")
+                    try:
+                        data = resp.json()
+                    except ValueError:
+                        raise Busy(f"non-JSON reply, HTTP {resp.status_code}")
                     if "error" in data:
+                        if "limit" in str(data["error"].get("message", "")).lower():
+                            raise Busy(str(data["error"]))
                         raise Exception(f"RPC error: {data['error']}")
                     return data.get("result")
-                except (httpx.ReadTimeout, httpx.ConnectTimeout, httpx.ConnectError) as e:
-                    if attempt < 2:
-                        await asyncio.sleep(1)
-                        continue
-                    raise
+                except (Busy, httpx.TransportError):
+                    if attempt == MAX_TRIES - 1:
+                        raise
+                    await asyncio.sleep(min(8, 0.5 * 2 ** attempt) + random.random() / 2)
 
     async def get_block_number(self) -> int:
         result = await self._call("eth_blockNumber")
