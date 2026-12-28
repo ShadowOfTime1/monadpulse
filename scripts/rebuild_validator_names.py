@@ -24,6 +24,8 @@ import urllib.request
 from pathlib import Path
 
 # Make staking-sdk importable
+DB_URL = os.environ.get("DATABASE_URL")
+PSQL = ["psql", DB_URL] if DB_URL else ["sudo", "-u", "postgres", "psql", "-d", "monadpulse"]
 STAKING_SDK = os.environ.get("STAKING_SDK", "/opt/staking-sdk-cli")
 sys.path.insert(0, STAKING_SDK + "/src")
 sys.path.insert(0, STAKING_SDK + "/cli-venv/lib/python3.12/site-packages")
@@ -120,7 +122,7 @@ def resolve_miners_mainnet(w3: Web3) -> dict[str, int]:
         "GROUP BY proposer_address"
     )
     res = subprocess.run(
-        ["sudo", "-u", "postgres", "psql", "-d", "monadpulse", "-t", "-A", "-F", "|", "-c", q],
+        [*PSQL, "-t", "-A", "-F", "|", "-c", q],
         capture_output=True, text=True, check=True,
     )
     out: dict[str, int] = {}
@@ -149,7 +151,7 @@ def _collect_history_vids(network: str) -> set[int]:
     try:
         out = subprocess.run(
             [
-                "sudo", "-u", "postgres", "psql", "-d", "monadpulse",
+                *PSQL,
                 "-tAc",
                 "SELECT DISTINCT val_id FROM validator_stake_history "
                 f"WHERE network = '{network}' "
