@@ -1003,7 +1003,7 @@ async def compute_health_scores(pool, rpc=None):
         asyncio.create_task(fill_first_active_cache(vids_with_val_id, None, max_new=3))
 
 
-STAKE_LOGS_CHUNK = 500 if os.environ.get("MONADPULSE_NETWORK", "testnet") != "mainnet" else 100
+STAKE_LOGS_CHUNK = 100
 STAKE_BACKFILL_BLOCKS = 200_000 if os.environ.get("MONADPULSE_NETWORK", "testnet") != "mainnet" else 5_000
 
 
