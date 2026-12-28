@@ -31,6 +31,7 @@ Output schema (per entry):
 """
 from __future__ import annotations
 
+import os
 import asyncio
 import json
 import re
@@ -45,8 +46,8 @@ DATA_DIR = Path("/opt/monadpulse/data")
 OWN_NODE = {"testnet": ("029337dc788d1dd262280524a47cefa68b7ea5651016279b54cc20305a2e1aa7b6", "38.246.113.145")}
 DIR_PATH = Path("/opt/monadpulse")  # validator_directory_*.json
 RPC_URLS = {
-    "testnet": "http://localhost:8080",
-    "mainnet": "http://localhost:18080",
+    "testnet": os.environ.get("TESTNET_RPC", "http://localhost:8080"),
+    "mainnet": os.environ.get("MAINNET_RPC", "http://localhost:18080"),
 }
 PRECOMPILE = "0x0000000000000000000000000000000000001000"
 SEL_GET_VALIDATOR = "2b6d639a"           # get_validator(uint64)

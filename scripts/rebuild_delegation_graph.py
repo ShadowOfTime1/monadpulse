@@ -13,13 +13,15 @@ systemd timer as backup. Each run takes ~1–2 min on testnet (local RPC),
 """
 from __future__ import annotations
 
+import os
 import json
 import sys
 import time
 from pathlib import Path
 
-sys.path.insert(0, "/home/shadowoftime/staking-sdk-cli/src")
-sys.path.insert(0, "/home/shadowoftime/staking-sdk-cli/cli-venv/lib/python3.12/site-packages")
+STAKING_SDK = os.environ.get("STAKING_SDK", "/opt/staking-sdk-cli")
+sys.path.insert(0, STAKING_SDK + "/src")
+sys.path.insert(0, STAKING_SDK + "/cli-venv/lib/python3.12/site-packages")
 
 from eth_abi.abi import decode
 from web3 import Web3
@@ -28,8 +30,8 @@ from staking_sdk_py.callGetters import call_getter
 
 PRE = "0x0000000000000000000000000000000000001000"
 NETWORKS = {
-    "testnet": "http://localhost:8080",
-    "mainnet": "https://rpc.monad.xyz",
+    "testnet": os.environ.get("TESTNET_RPC", "http://localhost:8080"),
+    "mainnet": os.environ.get("MAINNET_RPC", "https://rpc.monad.xyz"),
 }
 OUT_DIR = Path("/opt/monadpulse")
 ZERO = "0x0000000000000000000000000000000000000000"

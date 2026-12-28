@@ -14,6 +14,7 @@ validators and name updates from the validator-info repo.
 """
 from __future__ import annotations
 
+import os
 import concurrent.futures
 import json
 import subprocess
@@ -23,8 +24,9 @@ import urllib.request
 from pathlib import Path
 
 # Make staking-sdk importable
-sys.path.insert(0, "/home/shadowoftime/staking-sdk-cli/src")
-sys.path.insert(0, "/home/shadowoftime/staking-sdk-cli/cli-venv/lib/python3.12/site-packages")
+STAKING_SDK = os.environ.get("STAKING_SDK", "/opt/staking-sdk-cli")
+sys.path.insert(0, STAKING_SDK + "/src")
+sys.path.insert(0, STAKING_SDK + "/cli-venv/lib/python3.12/site-packages")
 
 from eth_abi.abi import decode
 from web3 import Web3
@@ -35,7 +37,7 @@ from staking_sdk_py.generateCalldata import get_proposer_val_id
 PRE = "0x0000000000000000000000000000000000001000"
 
 NETWORKS = {
-    "testnet": "http://localhost:8080",
+    "testnet": os.environ.get("TESTNET_RPC", "http://localhost:8080"),
     "mainnet": "https://rpc.monad.xyz",
 }
 OUT_DIR = Path("/opt/monadpulse")

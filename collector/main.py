@@ -466,7 +466,7 @@ async def _scan_first_reward_event(val_id: int, rpc=None) -> dict | None:
     Chunk sizes match the RPC's eth_getLogs block-range cap — bigger values
     get rejected with 'block range too large' and produce a false-negative."""
     import httpx as _httpx
-    chunk = 100 if NETWORK == "mainnet" else 1000
+    chunk = 100
     EMPTY_STREAK = 5
     HARD_CAP = 2_000_000
     val_topic = "0x" + format(val_id, "064x")
@@ -484,7 +484,7 @@ async def _scan_first_reward_event(val_id: int, rpc=None) -> dict | None:
         # event for val_id gives us the earliest visible block — short-
         # circuit immediately. For active validators this terminates after
         # a handful of chunks; for never-active ones it scans the whole
-        # HARD_CAP window (~2000 calls testnet) and returns None.
+        # HARD_CAP window (~20000 calls) and returns None.
         start = max(0, latest - HARD_CAP)
         earliest = None
         cur_lo = start
